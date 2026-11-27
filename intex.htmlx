@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>لعبة حسين واخوه</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;touch-action:none;font-family:system-ui}
+body{background:#0a0a1a;overflow:hidden;color:#fff}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;z-index:10;font-weight:bold;text-shadow:0 0 8px #000}
+.bar{width:150px;height:22px;background:#0008;border:3px solid #fff;border-radius:12px;overflow:hidden;margin:2px 0}
+.fill{height:100%;transition:width 0.2s}
+#hpFill1{background:linear-gradient(90deg,#0ff,#0aa)}
+#hpFill2{background:linear-gradient(90deg,#0f0,#0a0)}
+#aiHpFill{background:linear-gradient(90deg,#f00,#a00)}
+#stats{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#000a;padding:8px 20px;border-radius:10px;border:2px solid #0ff}
+#upgrade{position:fixed;inset:0;background:#000e;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:100}
+#upgrade h1{font-size:40px;margin-bottom:20px;color:#0ff;text-shadow:0 0 20px #0ff}
+.btn{background:#0ff;color:#000;border:none;padding:15px 30px;margin:10px;font-size:20px;border-radius:10px;font-weight:bold;cursor:pointer;box-shadow:0 0 20px #0ff}
+.btn:active{transform:scale(0.95)}
+#joy1{position:fixed;bottom:30px;left:30px;width:140px;height:140px;background:#0ff2;border:3px solid #0ff5;border-radius:50%;z-index:10}
+#stick1{width:65px;height:65px;background:#0ff9;border-radius:50%;position:absolute;left:37px;top:37px}
+#joy2{position:fixed;bottom:30px;right:170px;width:140px;height:140px;background:#0f02;border:3px solid #0f05;border-radius:50%;z-index:10}
+#stick2{width:65px;height:65px;background:#0f09;border-radius:50%;position:absolute;left:37px;top:37px}
+#shoot1{position:fixed;bottom:180px;left:30px;width:90px;height:90px;background:#0ff8;border:4px solid #0ff;border-radius:50%;z-index:10;font-size:35px;display:flex;align-items:center;justify-content:center}
+#shoot2{position:fixed;bottom:30px;right:30px;width:90px;height:90px;background:#0f08;border:4px solid #0f0;border-radius:50%;z-index:10;font-size:35px;display:flex;align-items:center;justify-content:center}
+#gameover{position:fixed;inset:0;background:#000f;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:100}
+#gameover h1{font-size:50px;margin-bottom:20px}
+.playerLabel{font-size:11px;margin-bottom:2px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div>
+    <div class="playerLabel">حسين - ازرق</div>
+    <div class="bar"><div class="fill" id="hpFill1" style="width:100%"></div></div>
+    <div style="font-size:11px">قوة: <span id="dmg1">10</span></div>
+  </div>
+  <div id="stats">الجولة: <span id="round">1</span> | النقاط: <span id="score">0</span></div>
+  <div>
+    <div class="playerLabel">الذكاء الاصطناعي</div>
+    <div class="bar"><div class="fill" id="aiHpFill" style="width:100%"></div></div>
+    <div style="font-size:11px">قوة: <span id="aiDmg">8</span></div>
+    <div class="playerLabel" style="margin-top:5px">اخوك - اخضر</div>
+    <div class="bar"><div class="fill" id="hpFill2" style="width:100%"></div></div>
+    <div style="font-size:11px">قوة: <span id="dmg2">10</span></div>
+  </div>
+</div>
+<div id="joy1"><div id="stick1"></div></div>
+<div id="shoot1">🔵</div>
+<div id="joy2"><div id="stick2"></div></div>
+<div id="shoot2">🟢</div>
+<div id="upgrade">
+  <h1>فزتوا بالجولة!</h1>
+  <h2>اختر تطوير للفريق:</h2>
+  <button class="btn" onclick="upgrade('damage')">💪 قوة +5 للكل</button>
+  <button class="btn" onclick="upgrade('speed')">⚡ سرعة +2 للكل</button>
+  <button class="btn" onclick="upgrade('health')">❤️ دم +30 للكل</button>
+  <button class="btn" onclick="upgrade('firerate')">🔫 إطلاق أسرع للكل</button>
+</div>
+<div id="gameover">
+  <h1 id="goText">خسرتوا!</h1>
+  <h2>وصلتوا للجولة <span id="finalRound">1</span></h2>
+  <h2>النقاط: <span id="finalScore">0</span></h2>
+  <button class="btn" onclick="resetGame()">العبوا مرة ثانية</button>
+</div>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d');
+c.width=innerWidth;c.height=innerHeight;
+let player1,player2,ai,bullets,aiBullets,particles,round,score,gameOver;
+let joy1Active=false,joy1X=0,joy1Y=0,joy2Active=false,joy2X=0,joy2Y=0;
+
+const joy1=document.getElementById('joy1'),stick1=document.getElementById('stick1');
+const joy2=document.getElementById('joy2'),stick2=document.getElementById('stick2');
+
+// دالة اعادة تعيين اللعبة
+function initGame(){
+  player1={x:100,y:c.height/2,w:40,h:60,hp:100,maxHp:100,damage:10,speed:5,fireRate:150,lastShot:0,color:'#0ff',shooting:false};
+  player2={x:c.width-140,y:c.height/2,w:40,h:60,hp:100,maxHp:100,damage:10,speed:5,fireRate:150,lastShot:0,color:'#0f0',shooting:false};
+  ai={x:c.width/2-20,y:c.height/2,w:40,h:60,hp:150,maxHp:150,damage:8,speed:3,fireRate:400,lastShot:0,lastMove:0,color:'#f00',targetY:c.height/2};
+  bullets=[];aiBullets=[];particles=[];round=1;score=0;gameOver=false;
+  document.getElementById('gameover').style.display='none';
+  document.getElementById('upgrade').style.display='none';
+}
+
+function resetGame(){
+  initGame();
+  updateHUD();
+}
+
+initGame();
+
+joy1.ontouchstart=e=>joy1Active=true;
+joy1.ontouchmove=e=>{if(!joy1Active)return;let t=e.touches[0],r=joy1.getBoundingClientRect();joy1X=(t.clientX-r.left-70)/70;joy1Y=(t.clientY-r.top-70)/70;let l=Math.sqrt(joy1X*joy1X+joy1Y*joy1Y);if(l>1){joy1X/=l;joy1Y/=l}stick1.style.left=37+joy1X*35+'px';stick1.style.top=37+joy1Y*35+'px'};
+joy1.ontouchend=()=>{joy1Active=false;joy1X=joy1Y=0;stick1.style.left='37px';stick1.style.top='37px'};
+
+joy2.ontouchstart=e=>joy2Active=true;
+joy2.ontouchmove=e=>{if(!joy2Active)return;let t=e.touches[0],r=joy2.getBoundingClientRect();joy2X=(t.clientX-r.left-70)/70;joy2Y=(t.clientY-r.top-70)/70;let l=Math.sqrt(joy2X*joy2X+joy2Y*joy2Y);if(l>1){joy2X/=l;joy2Y/=l}stick2.style.left=37+joy2X*35+'px';stick2.style.top=37+joy2Y*35+'px'};
+joy2.ontouchend=()=>{joy2Active=false;joy2X=joy2Y=0;stick2.style.left='37px';stick2.style.top='37px'};
+
+document.getElementById('shoot1').ontouchstart=e=>{e.preventDefault();player1.shooting=true};
+document.getElementById('shoot1').ontouchend=e=>{e.preventDefault();player1.shooting=false};
+document.getElementById('shoot2').ontouchstart=e=>{e.preventDefault();player2.shooting=true};
+document.getElementById('shoot2').ontouchend=e=>{e.preventDefault();player2.shooting=false};
+
+const keys={};
+document.onkeydown=e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===' ')player1.shooting=true;
+  if(e.key==='Enter')player2.shooting=true;
+};
+document.onkeyup=e=>{
+  keys[e.key.toLowerCase()]=false;
+  if(e.key===' ')player1.shooting=false;
+  if(e.key==='Enter')player2.shooting=false;
+};
+
+function shoot1(){let n=Date.now();if(n-player1.lastShot<player1.fireRate||gameOver)return;player1.lastShot=n;bullets.push({x:player1.x+player1.w,y:player1.y+player1.h/2,vx:12,vy:0,damage:player1.damage,color:'#0ff',owner:1})}
+function shoot2(){let n=Date.now();if(n-player2.lastShot<player2.fireRate||gameOver)return;player2.lastShot=n;bullets.push({x:player2.x,y:player2.y+player2.h/2,vx:-12,vy:0,damage:player2.damage,color:'#0f0',owner:2})}
+
+function aiShoot(){
+  let n=Date.now();if(n-ai.lastShot<ai.fireRate||gameOver)return;ai.lastShot=n;
+  let target = Math.random() > 0.5 ? player1 : player2;
+  if(target.hp <= 0) target = target === player1 ? player2 : player1;
+  if(target.hp <= 0) return;
+  let dx=target.x-ai.x,dy=(target.y+target.h/2)-(ai.y+ai.h/2),d=Math.sqrt(dx*dx+dy*dy);
+  aiBullets.push({x:ai.x+ai.w/2,y:ai.y+ai.h/2,vx:(dx/d)*10,vy:(dy/d)*10,damage:ai.damage,color:'#f00'})
+}
+
+function update(){
+  if(gameOver)return;
+  
+  if(player1.shooting) shoot1();
+  if(player2.shooting) shoot2();
+  
+  let dx1=joy1X,dy1=joy1Y;
+  if(keys['w'])dy1=-1;if(keys['s'])dy1=1;if(keys['a'])dx1=-1;if(keys['d'])dx1=1;
+  player1.x+=dx1*player1.speed;player1.y+=dy1*player1.speed;
+  player1.x=Math.max(0,Math.min(c.width/3-50,player1.x));player1.y=Math.max(0,Math.min(c.height-player1.h,player1.y));
+  
+  let dx2=joy2X,dy2=joy2Y;
+  if(keys['arrowup'])dy2=-1;if(keys['arrowdown'])dy2=1;if(keys['arrowleft'])dx2=-1;if(keys['arrowright'])dx2=1;
+  player2.x+=dx2*player2.speed;player2.y+=dy2*player2.speed;
+  player2.x=Math.max(c.width*2/3,Math.min(c.width-player2.w,player2.x));player2.y=Math.max(0,Math.min(c.height-player2.h,player2.y));
+  
+  let now=Date.now();
+  let nearestPlayer = Math.abs(player1.x - ai.x) < Math.abs(player2.x - ai.x) && player1.hp > 0 ? player1 : player2;
+  if(nearestPlayer.hp <= 0) nearestPlayer = nearestPlayer === player1 ? player2 : player1;
+  
+  if(now-ai.lastMove>800){
+    ai.targetY=nearestPlayer.y+(Math.random()-0.5)*150;
+    ai.lastMove=now
+  }
+  let aiDy=ai.targetY-ai.y;
+  if(Math.abs(aiDy)>5)ai.y+=Math.sign(aiDy)*ai.speed;
+  ai.y=Math.max(0,Math.min(c.height-ai.h,ai.y));
+  if(Math.abs(nearestPlayer.y-ai.y)<120)aiShoot();
+  
+  bullets=bullets.filter(b=>{
+    b.x+=b.vx;b.y+=b.vy;
+    if(b.x>ai.x&&b.x<ai.x+ai.w&&b.y>ai.y&&b.y<ai.y+ai.h){
+      ai.hp-=b.damage;createParticles(b.x,b.y,'#f00');if(ai.hp<=0)winRound();return false
+    }
+    return b.x>0&&b.x<c.width
+  });
+  
+  aiBullets=aiBullets.filter(b=>{
+    b.x+=b.vx;b.y+=b.vy;
+    if(b.x>player1.x&&b.x<player1.x+player1.w&&b.y>player1.y&&b.y<player1.y+player1.h&&player1.hp>0){
+      player1.hp-=b.damage;createParticles(b.x,b.y,'#0ff');checkGameOver();return false
+    }
+    if(b.x>player2.x&&b.x<player2.x+player2.w&&b.y>player2.y&&b.y<player2.y+player2.h&&player2.hp>0){
+      player2.hp-=b.damage;createParticles(b.x,b.y,'#0f0');checkGameOver();return false
+    }
+    return b.x>0&&b.x<c.width
+  });
+  
+  particles=particles.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.life-=0.02;p.size*=0.95;return p.life>0});
+  updateHUD()
+}
+
+function checkGameOver(){
+  if(player1.hp<=0 && player2.hp<=0) loseGame();
+}
+
+function createParticles(x,y,color){for(let i=0;i<10;i++)particles.push({x:x,y:y,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,size:5+Math.random()*5,life:1,color:color})}
+function winRound(){score+=round*100;document.getElementById('upgrade').style.display='flex'}
+function upgrade(type){
+  if(type==='damage'){player1.damage+=5;player2.damage+=5}
+  if(type==='speed'){player1.speed+=2;player2.speed+=2}
+  if(type==='health'){player1.maxHp+=30;player2.maxHp+=30;player1.hp=player1.maxHp;player2.hp=player2.maxHp}
+  if(type==='firerate'){player1.fireRate=Math.max(50,player1.fireRate-30);player2.fireRate=Math.max(50,player2.fireRate-30)}
+  round++;ai.maxHp=150+round*30;ai.hp=ai.maxHp;ai.damage=8+round*2;ai.speed=3+round*0.5;ai.fireRate=Math.max(150,400-round*15);
+  document.getElementById('upgrade').style.display='none'
+}
+function loseGame(){gameOver=true;document.getElementById('finalRound').textContent=round;document.getElementById('finalScore').textContent=score;document.getElementById('gameover').style.display='flex'}
+function updateHUD(){
+  document.getElementById('hpFill1').style.width=Math.max(0,player1.hp/player1.maxHp*100)+'%';
+  document.getElementById('hpFill2').style.width=Math.max(0,player2.hp/player2.maxHp*100)+'%';
+  document.getElementById('aiHpFill').style.width=Math.max(0,ai.hp/ai.maxHp*100)+'%';
+  document.getElementById('dmg1').textContent=player1.damage;
+  document.getElementById('dmg2').textContent=player2.damage;
+  document.getElementById('aiDmg').textContent=ai.damage;
+  document.getElementById('round').textContent=round;
+  document.getElementById('score').textContent=score
+}
+function draw(){
+  let grad=ctx.createLinearGradient(0,0,0,c.height);grad.addColorStop(0,'#001122');grad.addColorStop(1,'#000511');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle='#fff';for(let i=0;i<100;i++){let x=(i*37)%c.width,y=(i*73)%c.height;ctx.fillRect(x,y,1,1)}
+  
+  if(player1.hp>0){
+    ctx.fillStyle=player1.color;ctx.shadowBlur=20;ctx.shadowColor=player1.color;
+    ctx.fillRect(player1.x,player1.y,player1.w,player1.h);
+    ctx.fillStyle='#fff';ctx.fillRect(player1.x+10,player1.y+10,8,8);ctx.fillRect(player1.x+22,player1.y+10,8,8);
+  }
+  
+  if(player2.hp>0){
+    ctx.fillStyle=player2.color;ctx.shadowBlur=20;ctx.shadowColor=player2.color;
+    ctx.fillRect(player2.x,player2.y,player2.w,player2.h);
+    ctx.fillStyle='#000';ctx.fillRect(player2.x+10,player2.y+10,8,8);ctx.fillRect(player2.x+22,player2.y+10,8,8);
+  }
+  
+  ctx.fillStyle=ai.color;ctx.shadowBlur=20;ctx.shadowColor=ai.color;
+  ctx.fillRect(ai.x,ai.y,ai.w,ai.h);
+  ctx.fillStyle='#000';ctx.fillRect(ai.x+10,ai.y+10,8,8);ctx.fillRect(ai.x+22,ai.y+10,8,8);
+  
+  ctx.shadowBlur=0;
+  bullets.forEach(b=>{ctx.fillStyle=b.color;ctx.shadowBlur=10;ctx.shadowColor=b.color;ctx.fillRect(b.x-3,b.y-3,6,6)});
+  aiBullets.forEach(b=>{ctx.fillStyle=b.color;ctx.shadowBlur=10;ctx.shadowColor=b.color;ctx.fillRect(b.x-3,b.y-3,6,6)});
+  ctx.shadowBlur=0;
+  particles.forEach(p=>{ctx.fillStyle=p.color;ctx.globalAlpha=p.life;ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size)});
+  ctx.globalAlpha=1
+}
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+window.onresize=()=>{c.width=innerWidth;c.height=innerHeight};
+</script>
+</body>
+</html>
